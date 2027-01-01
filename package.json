@@ -3,11 +3,45 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "start": "node server.js"
+    "start": "node server.js",
+    "electron:dev": "bun run build && electron .",
+    "mac:build": "bun run build && electron-builder --mac zip --arm64",
+    "mac:dmg": "bun run build && electron-builder --mac dmg zip --arm64"
+  },
+  "build": {
+    "appId": "com.blitzpitch.game",
+    "productName": "BLITZ PITCH",
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "npmRebuild": false,
+    "mac": {
+      "category": "public.app-category.sports-games",
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "title": "BLITZ PITCH",
+      "artifactName": "BLITZ-PITCH-${version}-AppleSilicon.dmg"
+    }
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -15,6 +49,8 @@
   },
   "devDependencies": {
     "@types/three": "^0.172.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.7.3",
     "vite": "^6.1.0",
     "vitest": "^3.0.5"

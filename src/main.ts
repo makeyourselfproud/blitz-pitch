@@ -12,6 +12,10 @@ import { PostMatchOverlay } from './ui/PostMatchOverlay';
 type AppScreen = 'PRE_GAME' | 'MATCH' | 'POST_MATCH';
 
 function bootstrap(): void {
+  const desktop = (window as unknown as { blitzDesktop?: { platform?: string } }).blitzDesktop;
+  if (desktop?.platform === 'darwin') {
+    document.documentElement.classList.add('is-mac');
+  }
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui-root') as HTMLElement;
 
