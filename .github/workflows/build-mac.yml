@@ -2,8 +2,11 @@ name: Build macOS Apple Silicon App
 
 on:
   push:
-    branches: [main, feat/blitz-pitch]
+    branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-mac-arm64:
@@ -39,3 +42,16 @@ jobs:
             release/*.dmg
             release/*.zip
           retention-days: 30
+
+      - name: Publish DMG to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.0"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release/*.dmg release/*.zip --clobber
+          else
+            gh release create "$TAG" release/*.dmg release/*.zip \
+              --title "BLITZ PITCH v1.0.0 (macOS Apple Silicon)" \
+              --notes "Download **BLITZ-PITCH-1.0.0-AppleSilicon.dmg**, open it, and drag **BLITZ PITCH.app** to Applications. On first launch of this unsigned build, right-click **BLITZ PITCH.app → Open** (or run \`xattr -cr \"/Applications/BLITZ PITCH.app\"\` once)."
+          fi
