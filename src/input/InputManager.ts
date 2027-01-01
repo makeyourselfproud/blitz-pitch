@@ -96,6 +96,7 @@ export class InputManager {
   private readonly frames: [InputFrame, InputFrame] = [emptyInputFrame(), emptyInputFrame()];
   private readonly menuNavs: [MenuNavEvent, MenuNavEvent] = [emptyMenuNav(0), emptyMenuNav(1)];
   private readonly prevButtons: [RawButtonState, RawButtonState] = [emptyRawButtons(), emptyRawButtons()];
+  private readonly prevGpButtons: [RawButtonState, RawButtonState] = [emptyRawButtons(), emptyRawButtons()];
   private readonly statuses: [SlotStatus, SlotStatus] = [
     { slot: 0, device: 'keyboard', label: 'KEYBOARD P1', connected: true, gamepadIndex: null },
     { slot: 1, device: 'keyboard', label: 'KEYBOARD P2', connected: true, gamepadIndex: null },
@@ -392,23 +393,30 @@ export class InputManager {
         pausePressed,
       };
 
-      const leftPressed = cur.navLeft && !prev.navLeft;
-      const rightPressed = cur.navRight && !prev.navRight;
-      const upPressed = cur.navUp && !prev.navUp;
-      const downPressed = cur.navDown && !prev.navDown;
+      const prevGp = this.prevGpButtons[slot];
+      const gpPassPressed = gp.buttons.pass && !prevGp.pass;
+      const gpShootPressed = gp.buttons.shoot && !prevGp.shoot;
+      const gpSpecialPressed = gp.buttons.special && !prevGp.special;
+      const gpAlleyOopPressed = gp.buttons.alleyOop && !prevGp.alleyOop;
+      const gpPausePressed = gp.buttons.pause && !prevGp.pause;
+      const gpLeftPressed = gp.buttons.navLeft && !prevGp.navLeft;
+      const gpRightPressed = gp.buttons.navRight && !prevGp.navRight;
+      const gpUpPressed = gp.buttons.navUp && !prevGp.navUp;
+      const gpDownPressed = gp.buttons.navDown && !prevGp.navDown;
 
       this.menuNavs[slot] = {
         slot,
-        dirX: rightPressed ? 1 : leftPressed ? -1 : 0,
-        dirY: downPressed ? 1 : upPressed ? -1 : 0,
-        confirm: passPressed,
-        cancel: specialPressed,
-        slotCycle: [shootPressed, passPressed, specialPressed],
-        applyCode: alleyOopPressed,
-        start: pausePressed,
+        dirX: gpRightPressed ? 1 : gpLeftPressed ? -1 : 0,
+        dirY: gpDownPressed ? 1 : gpUpPressed ? -1 : 0,
+        confirm: gpPassPressed,
+        cancel: gpSpecialPressed,
+        slotCycle: [gpShootPressed, gpPassPressed, gpSpecialPressed],
+        applyCode: gpAlleyOopPressed,
+        start: gpPausePressed,
       };
 
       this.prevButtons[slot] = cur;
+      this.prevGpButtons[slot] = { ...gp.buttons };
     }
   }
 

@@ -79,6 +79,9 @@ export class SceneRenderer {
   }
 
   configureTeams(teamA: TeamDef, teamB: TeamDef, noKeepers: boolean): void {
+    for (const vis of this.playerVisuals) {
+      vis.dispose();
+    }
     while (this.playerGroup.children.length > 0) {
       this.playerGroup.remove(this.playerGroup.children[0]);
     }
@@ -233,6 +236,10 @@ export class SceneRenderer {
   }
 
   dispose(): void {
+    for (const vis of this.playerVisuals) {
+      vis.dispose();
+    }
+    this.playerVisuals = [];
     this.composer.dispose();
     this.renderer.dispose();
   }

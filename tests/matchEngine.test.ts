@@ -250,4 +250,67 @@ describe('MatchEngine arcade soccer simulation', () => {
     expect(fresh.clockSec).toBe(ARENA.halfDurationSec);
     expect(fresh.teamFire).toEqual([false, false]);
   });
+
+  it('never double-counts a Golden Goal or re-enters LATE_HIT on a multi-step frame', () => {
+    const engine = new MatchEngine(makeConfig());
+    engine.startMatch();
+    stepSeconds(engine, 1.2);
+
+    // Move straight into tied Overtime
+    engine._debugSetClock(0.05, 2);
+    stepSeconds(engine, 0.1);
+    expect(engine.getSnapshot().phase).toBe('OVERTIME');
+
+    // Place ball in goal and step a large 50ms frame (3 fixed sub-steps)
+    engine._debugSetBall({
+      x: ARENA.halfLength + 0.8,
+      y: 1.0,
+      z: 0,
+      vx: 10,
+      vy: 0,
+      vz: 0,
+      ownerId: null,
+      lastTouchTeam: 0,
+      lastTouchPlayerId: 0,
+    });
+    const events = engine.step(0.05, emptyInputFrame(), emptyInputFrame());
+
+    expect(events.filter((e) => e.type === 'GOAL')).toHaveLength(1);
+    expect(engine.getSnapshot().scores).toEqual([1, 0]);
+    expect(engine.getSnapshot().phase).toBe('POST_MATCH');
+  });
+
+  it('latches edge-triggered button presses across sub-16.67ms (>60Hz) frames', () => {
+    const engine = new MatchEngine(makeConfig());
+    engine.startMatch();
+    stepSeconds(engine, 1.2);
+
+    engine._debugSetPlayer(0, { x: 0, z: 0, facing: 0 });
+    engine._debugSetPlayer(3, { x: 1.8, z: 0, facing: Math.PI });
+    engine._debugSetBall({ x: 0.5, y: 0.44, z: 0, vx: 0, vy: 0, vz: 0, ownerId: 0 });
+
+    // Frame 1: 6ms (< 16.67ms) with shootPressed true -> no fixedStep runs yet
+    const p2Press: InputFrame = { ...emptyInputFrame(), moveX: -1, shoot: true, shootPressed: true };
+    const ev1 = engine.step(0.006, emptyInputFrame(), p2Press);
+    expect(ev1).toHaveLength(0);
+
+    // Frame 2: 12ms with shootPressed cleared -> accumulator crosses 1/60s and must consume latched press!
+    engine.step(0.012, emptyInputFrame(), { ...emptyInputFrame(), moveX: -1, shoot: true });
+    expect(engine.getSnapshot().players[3].animState).toBe('TACKLE');
+  });
+
+  it('scores a goal when dribbling an owned ball across the goal line', () => {
+    const engine = new MatchEngine(makeConfig({ cheats: new Set(['NO_KEEPERS']) }));
+    engine.startMatch();
+    stepSeconds(engine, 1.2);
+
+    // Carrier standing right at the goal line facing +X (ball offset +0.92 puts ball past halfLength=22)
+    engine._debugSetPlayer(0, { x: ARENA.halfLength - 0.72, z: 0, facing: 0 });
+    engine._debugSetBall({ x: ARENA.halfLength + 0.2, y: 0.44, z: 0, vx: 0, vy: 0, vz: 0, ownerId: 0, lastTouchTeam: 0, lastTouchPlayerId: 0 });
+
+    const events = engine.step(1 / 60, { ...emptyInputFrame(), moveX: 1 }, emptyInputFrame());
+    expect(events.some((e) => e.type === 'GOAL')).toBe(true);
+    expect(engine.getSnapshot().scores).toEqual([1, 0]);
+    expect(engine.getSnapshot().ball.ownerId).toBeNull();
+  });
 });

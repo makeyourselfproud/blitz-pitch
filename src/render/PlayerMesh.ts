@@ -57,6 +57,7 @@ export class PlayerVisual {
   private readonly accentMat: THREE.MeshStandardMaterial;
 
   constructor(team: TeamDef, isKeeper: boolean, _jerseyNumber: number) {
+    this.bodyPivot.rotation.order = 'YXZ';
     this.root.add(this.bodyPivot);
 
     const primaryColor = isKeeper ? team.keeperHex : team.primaryHex;
@@ -362,5 +363,30 @@ export class PlayerVisual {
     } else {
       this.accentMat.emissiveIntensity = 0.75;
     }
+  }
+
+  dispose(): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+
+    this.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
+        if (obj instanceof THREE.Mesh && obj.geometry) {
+          geometries.add(obj.geometry);
+        }
+        const matList = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of matList) {
+          if (!m) continue;
+          materials.add(m);
+          const maybeMap = (m as THREE.Material & { map?: THREE.Texture | null }).map;
+          if (maybeMap) textures.add(maybeMap);
+        }
+      }
+    });
+
+    for (const t of textures) t.dispose();
+    for (const m of materials) m.dispose();
+    for (const g of geometries) g.dispose();
   }
 }

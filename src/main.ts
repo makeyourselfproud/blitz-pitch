@@ -57,8 +57,19 @@ function bootstrap(): void {
     },
   });
 
+  let suppressPauseUntilRelease = false;
+
+  const blurActiveElement = () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && typeof active.blur === 'function') {
+      active.blur();
+    }
+  };
+
   const pauseModal = new PauseModal({
     onAction: (action) => {
+      suppressPauseUntilRelease = true;
+      blurActiveElement();
       if (action === 'resume') {
         matchEngine.setPaused(false);
       } else if (action === 'restart') {
@@ -97,10 +108,20 @@ function bootstrap(): void {
     const teamA = TEAMS[sel.teamAIndex] ?? TEAMS[0];
     const teamB = TEAMS[sel.teamBIndex] ?? TEAMS[2];
     renderer.configureTeams(teamA, teamB, sel.cheats.has('NO_KEEPERS'));
+    if (currentScreen === 'PRE_GAME') {
+      matchEngine = new MatchEngine({
+        mode: sel.mode,
+        teamAIndex: sel.teamAIndex,
+        teamBIndex: sel.teamBIndex,
+        cheats: sel.cheats,
+      });
+    }
   };
 
   const startMatch = (sel: PreGameSelection) => {
     audio.unlock();
+    blurActiveElement();
+    suppressPauseUntilRelease = true;
     applyTeamPreview(sel);
     matchEngine = new MatchEngine({
       mode: sel.mode,
@@ -188,12 +209,20 @@ function bootstrap(): void {
 
     if (currentScreen === 'PRE_GAME') {
       preGame.handleGamepadNav(input.getMenuNav(0), input.getMenuNav(1));
-      renderer.render(dt, null, []);
+      renderer.render(dt, matchEngine.getSnapshot(), []);
     } else if (currentScreen === 'MATCH') {
       const f1 = input.getFrame(0);
       const f2 = input.getFrame(1);
+      const nav0 = input.getMenuNav(0);
+      const nav1 = input.getMenuNav(1);
 
-      if ((f1.pausePressed || f2.pausePressed) && !pauseModal.isOpen()) {
+      if (pauseModal.isOpen()) {
+        if (nav0.start || nav1.start) {
+          pauseModal.close();
+        }
+      } else if (suppressPauseUntilRelease) {
+        suppressPauseUntilRelease = false;
+      } else if (f1.pausePressed || f2.pausePressed) {
         openPause();
       }
 
@@ -213,7 +242,7 @@ function bootstrap(): void {
         postMatch.render(snapshot);
       }
     } else {
-      // POST_MATCH: keep live stadium camera breathing behind stats card
+      // POST_MATCH: gamepad Start/A triggers instant rematch
       const nav0 = input.getMenuNav(0);
       if (nav0.start || nav0.confirm) {
         startMatch(selection);

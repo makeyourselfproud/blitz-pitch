@@ -322,13 +322,12 @@ export function buildStadium(scene: THREE.Scene): StadiumRig {
     metalness: 0.2,
   });
 
-  const glassMat = new THREE.MeshPhysicalMaterial({
+  const glassMat = new THREE.MeshStandardMaterial({
     color: 0x7dd3fc,
     transparent: true,
     opacity: 0.16,
-    roughness: 0.08,
-    metalness: 0.1,
-    transmission: 0.2,
+    roughness: 0.12,
+    metalness: 0.25,
   });
 
   const boardHeight = 1.25;
@@ -364,7 +363,8 @@ export function buildStadium(scene: THREE.Scene): StadiumRig {
   const netMat = new THREE.MeshBasicMaterial({
     map: netTex,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.85,
+    alphaTest: 0.05,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
@@ -611,12 +611,11 @@ export function buildStadium(scene: THREE.Scene): StadiumRig {
     ctx.fillRect(0, 0, canvas.width, 6);
     ctx.fillRect(0, canvas.height - 6, canvas.width, 6);
 
-    ctx.font = 'italic 900 44px sans-serif';
+    ctx.font = 'italic 900 38px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = onFire ? '#fff7ed' : '#f8fafc';
-    const repeated = `${text}   ★   ${text}`;
-    ctx.fillText(repeated, canvas.width / 2, canvas.height / 2 + 2);
+    ctx.fillText(`★   ${text}   ★`, canvas.width / 2, canvas.height / 2 + 2, canvas.width - 64);
     texture.needsUpdate = true;
   };
 

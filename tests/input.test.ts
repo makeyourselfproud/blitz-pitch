@@ -151,4 +151,26 @@ describe('InputManager', () => {
 
     input.dispose();
   });
+
+  it('keeps MenuNav start/confirm/slotCycle strictly driven by gamepads so DOM keys never conflict', () => {
+    const fakeWindow = new EventTarget();
+    const input = new InputManager({ getGamepads: () => [], targetWindow: fakeWindow });
+
+    const emitKey = (type: string, code: string) =>
+      fakeWindow.dispatchEvent(Object.assign(new Event(type), { code }));
+
+    emitKey('keydown', 'Escape');
+    emitKey('keydown', 'Enter');
+    emitKey('keydown', 'Space');
+    input.poll();
+
+    const nav0 = input.getMenuNav(0);
+    const nav1 = input.getMenuNav(1);
+    expect(nav0.start).toBe(false);
+    expect(nav1.start).toBe(false);
+    expect(nav0.confirm).toBe(false);
+    expect(nav0.slotCycle).toEqual([false, false, false]);
+
+    input.dispose();
+  });
 });

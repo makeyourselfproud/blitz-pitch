@@ -86,6 +86,13 @@ export class MatchEngine {
   private players: InternalPlayer[] = [];
   private ball: InternalBall = this.createFreshBall();
   private stats: MatchStats = this.createFreshStats();
+  private pendingEdges: [
+    { passPressed: boolean; shootPressed: boolean; shootReleased: boolean; specialPressed: boolean; alleyOopPressed: boolean; pausePressed: boolean },
+    { passPressed: boolean; shootPressed: boolean; shootReleased: boolean; specialPressed: boolean; alleyOopPressed: boolean; pausePressed: boolean },
+  ] = [
+    { passPressed: false, shootPressed: false, shootReleased: false, specialPressed: false, alleyOopPressed: false, pausePressed: false },
+    { passPressed: false, shootPressed: false, shootReleased: false, specialPressed: false, alleyOopPressed: false, pausePressed: false },
+  ];
 
   constructor(config: MatchConfig) {
     this.config = {
@@ -269,6 +276,10 @@ export class MatchEngine {
     this.lastScoringTeam = null;
     this.alleyOopTarget = null;
     this.stats = this.createFreshStats();
+    this.pendingEdges = [
+      { passPressed: false, shootPressed: false, shootReleased: false, specialPressed: false, alleyOopPressed: false, pausePressed: false },
+      { passPressed: false, shootPressed: false, shootReleased: false, specialPressed: false, alleyOopPressed: false, pausePressed: false },
+    ];
     this.initRoster();
     this.positionForKickoff(0);
     this.phase = 'KICKOFF';
@@ -282,42 +293,66 @@ export class MatchEngine {
     return this.paused;
   }
 
+  private isTerminalPhase(): boolean {
+    return this.phase === 'PRE_GAME' || this.phase === 'POST_MATCH';
+  }
+
   step(dtSec: number, p1Input: InputFrame, p2Input: InputFrame): MatchEvent[] {
-    if (this.paused || this.phase === 'PRE_GAME' || this.phase === 'POST_MATCH') {
+    if (this.paused || this.isTerminalPhase()) {
       return [];
     }
 
     const clampedDt = Math.min(Math.max(dtSec, 0), 0.1);
     const events: MatchEvent[] = [];
 
-    // Consume edge presses on the first sub-step of this frame
-    let p1Frame = p1Input;
-    let p2Frame = p2Input;
+    // Latch edge-triggered button presses so sub-16.67ms (>60Hz) frames never drop inputs
+    const latch = (slot: 0 | 1, inp: InputFrame) => {
+      const e = this.pendingEdges[slot];
+      e.passPressed = e.passPressed || inp.passPressed;
+      e.shootPressed = e.shootPressed || inp.shootPressed;
+      e.shootReleased = e.shootReleased || inp.shootReleased;
+      e.specialPressed = e.specialPressed || inp.specialPressed;
+      e.alleyOopPressed = e.alleyOopPressed || inp.alleyOopPressed;
+      e.pausePressed = e.pausePressed || inp.pausePressed;
+    };
+    latch(0, p1Input);
+    latch(1, p2Input);
 
     this.accumulator += clampedDt;
     let steps = 0;
     while (this.accumulator >= FIXED_DT && steps < 5) {
+      if (this.isTerminalPhase()) {
+        break;
+      }
       this.accumulator -= FIXED_DT;
       steps++;
+
+      const e0 = this.pendingEdges[0];
+      const e1 = this.pendingEdges[1];
+      const p1Frame: InputFrame = {
+        ...p1Input,
+        passPressed: e0.passPressed,
+        shootPressed: e0.shootPressed,
+        shootReleased: e0.shootReleased,
+        specialPressed: e0.specialPressed,
+        alleyOopPressed: e0.alleyOopPressed,
+        pausePressed: e0.pausePressed,
+      };
+      const p2Frame: InputFrame = {
+        ...p2Input,
+        passPressed: e1.passPressed,
+        shootPressed: e1.shootPressed,
+        shootReleased: e1.shootReleased,
+        specialPressed: e1.specialPressed,
+        alleyOopPressed: e1.alleyOopPressed,
+        pausePressed: e1.pausePressed,
+      };
+
+      // Clear latched edges once consumed by a fixedStep
+      e0.passPressed = e0.shootPressed = e0.shootReleased = e0.specialPressed = e0.alleyOopPressed = e0.pausePressed = false;
+      e1.passPressed = e1.shootPressed = e1.shootReleased = e1.specialPressed = e1.alleyOopPressed = e1.pausePressed = false;
+
       this.fixedStep(FIXED_DT, p1Frame, p2Frame, events);
-      p1Frame = {
-        ...p1Frame,
-        passPressed: false,
-        shootPressed: false,
-        shootReleased: false,
-        specialPressed: false,
-        alleyOopPressed: false,
-        pausePressed: false,
-      };
-      p2Frame = {
-        ...p2Frame,
-        passPressed: false,
-        shootPressed: false,
-        shootReleased: false,
-        specialPressed: false,
-        alleyOopPressed: false,
-        pausePressed: false,
-      };
     }
 
     return events;
@@ -329,6 +364,10 @@ export class MatchEngine {
     p2Input: InputFrame,
     events: MatchEvent[],
   ): void {
+    if (this.phase === 'POST_MATCH' || this.phase === 'PRE_GAME') {
+      return;
+    }
+
     // Burn-down goal net flames regardless of hit-stop
     this.burningGoal[0] = Math.max(0, this.burningGoal[0] - rawDt);
     this.burningGoal[1] = Math.max(0, this.burningGoal[1] - rawDt);
@@ -991,6 +1030,18 @@ export class MatchEngine {
         this.ball.vz = owner.vz;
         this.ball.spinX = owner.vz * 1.4;
         this.ball.spinZ = -owner.vx * 1.4;
+
+        // Dribbling directly across the goal line scores a goal
+        const inGoalMouthZ =
+          Math.abs(this.ball.z) < ARENA.goalHalfWidth - ARENA.ballRadius * 0.4;
+        if (!isLateHitWindow && inGoalMouthZ && Math.abs(this.ball.x) >= ARENA.halfLength) {
+          const scoringTeam: TeamIndex = this.ball.x > 0 ? 0 : 1;
+          owner.hasBall = false;
+          this.ball.ownerId = null;
+          this.ball.lastTouchTeam = owner.team;
+          this.ball.lastTouchPlayerId = owner.id;
+          this.handleGoalScored(scoringTeam, events);
+        }
         return;
       }
     }
