@@ -1,7 +1,6 @@
 import {
   ARENA,
   TEAMS,
-  emptyInputFrame,
   type AlleyOopTarget,
   type CheatCodeId,
   type GameMode,
